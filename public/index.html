@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gallery Portal - nhentai Style</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: '#ed2553',
+            darkBg: '#121214',
+            cardBg: '#1f1d24',
+            borderDark: '#2c2a33'
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { background-color: #121214; color: #f2f2f2; font-family: sans-serif; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <header class="bg-cardBg border-b border-borderDark sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
+      <a href="#" onclick="fetchGalleries(); return false;" class="flex items-center gap-2 text-2xl font-black text-brand">
+        <i class="fa-solid fa-book-open"></i> GALLERY
+      </a>
+      <div class="flex-1 max-w-md mx-2">
+        <div class="relative">
+          <input type="text" id="search-input" placeholder="タイトル検索..." 
+                 class="w-full bg-darkBg text-sm text-white px-4 py-2 pr-10 rounded border border-borderDark focus:outline-none focus:border-brand"
+                 onkeypress="if(event.key==='Enter') applyFilters()">
+          <button onclick="applyFilters()" class="absolute right-3 top-2.5 text-gray-400 hover:text-brand">
+            <i class="fa-solid fa-magnifying-glass"></i>
+          </button>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 text-sm font-semibold">
+        <button onclick="setLanguage('japanese')" id="lang-japanese" class="px-3 py-1 rounded bg-brand text-white">日本語</button>
+        <button onclick="setLanguage('english')" id="lang-english" class="px-3 py-1 rounded bg-darkBg border border-borderDark text-gray-400">English</button>
+        <button onclick="setLanguage('all')" id="lang-all" class="px-3 py-1 rounded bg-darkBg border border-borderDark text-gray-400">ALL</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="bg-darkBg border-b border-borderDark py-2">
+    <div class="max-w-7xl mx-auto px-4 flex justify-between items-center text-xs text-gray-400">
+      <div id="result-status">読み込み中...</div>
+      <div class="flex gap-4">
+        <button onclick="setSort('date')" id="sort-date" class="text-brand font-bold"><i class="fa-solid fa-clock"></i> 新着順</button>
+        <button onclick="setSort('popular')" id="sort-popular" class="hover:text-white"><i class="fa-solid fa-fire"></i> 人気順</button>
+      </div>
+    </div>
+  </div>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4">
+    <div id="gallery-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4"></div>
+    <div id="gallery-detail" class="hidden"></div>
+    <div id="pagination" class="flex justify-center items-center gap-2 my-8"></div>
+  </main>
+
+  <script>
+    const API_BASE = "https://my-gallery-backend-fpvd.onrender.com";
+
+    let currentParams = { language: 'japanese', sort: 'date', page: 1, q: '' };
+
+    async function fetchGalleries() {
+      const grid = document.getElementById('gallery-grid');
+      const detail = document.getElementById('gallery-detail');
+      grid.classList.remove('hidden');
+      detail.classList.add('hidden');
+
+      const queryStr = new URLSearchParams(currentParams).toString();
+      try {
+        const res = await fetch(`${API_BASE}/api/galleries?${queryStr}`);
+        const data = await res.json();
+
+        document.getElementById('result-status').innerText = `全 ${data.total || 0} 件 (${data.page || 1} / ${data.totalPages || 1} ページ)`;
+        grid.innerHTML = '';
+
+        if (!data.data || data.data.length === 0) {
+          grid.innerHTML = `<div class="col-span-full text-center py-12 text-gray-500">データが見つかりませんでした</div>`;
+          return;
+        }
+
+        data.data.forEach(item => {
+          const card = document.createElement('div');
+          card.className = "bg-cardBg border border-borderDark rounded overflow-hidden hover:border-brand transition duration-200 cursor-pointer flex flex-col group relative";
+          card.onclick = () => openGalleryDetail(item.id);
+          card.innerHTML = `
+            <div class="aspect-[3/4] relative overflow-hidden bg-darkBg">
+              <img src="${item.cover_url}" class="w-full h-full object-cover group-hover:scale-105 transition duration-200">
+              <span class="absolute bottom-2 right-2 bg-black/80 text-white text-[10px] px-1.5 py-0.5 rounded">
+                <i class="fa-regular fa-image"></i> ${item.pages_count}P
+              </span>
+            </div>
+            <div class="p-2 flex-1">
+              <p class="text-xs font-medium text-gray-200 line-clamp-2 leading-tight group-hover:text-brand">${item.title_japanese}</p>
+            </div>
+          `;
+          grid.appendChild(card);
+        });
+      } catch (err) {
+        document.getElementById('result-status').innerText = '通信エラーが発生しました';
+        console.error(err);
+      }
+    }
+
+    async function openGalleryDetail(id) {
+      const grid = document.getElementById('gallery-grid');
+      const detail = document.getElementById('gallery-detail');
+      grid.classList.add('hidden');
+      detail.classList.remove('hidden');
+
+      try {
+        const res = await fetch(`${API_BASE}/api/galleries/${id}`);
+        const data = await res.json();
+
+        let pagesThumbnails = (data.pages || []).map(p => `
+          <div class="aspect-[3/4] bg-darkBg border border-borderDark rounded overflow-hidden cursor-pointer hover:border-brand" onclick="alert('Page ${p.page_number}')">
+            <img src="${p.image_url}" class="w-full h-full object-cover">
+          </div>
+        `).join('');
+
+        detail.innerHTML = `
+          <button onclick="fetchGalleries()" class="mb-4 text-sm text-brand font-bold hover:underline"><i class="fa-solid fa-arrow-left"></i> 一覧に戻る</button>
+          <h1 class="text-xl font-bold text-white mb-4">${data.title_japanese}</h1>
+          <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3">${pagesThumbnails}</div>
+        `;
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function setLanguage(lang) { currentParams.language = lang; currentParams.page = 1; fetchGalleries(); }
+    function setSort(sort) { currentParams.sort = sort; currentParams.page = 1; fetchGalleries(); }
+    function applyFilters() { currentParams.q = document.getElementById('search-input').value; currentParams.page = 1; fetchGalleries(); }
+
+    fetchGalleries();
+  </script>
+</body>
+</html>
